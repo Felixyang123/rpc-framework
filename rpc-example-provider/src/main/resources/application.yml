@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: rpc-provider
+server:
+  port: 8001
+
+logging:
+  level:
+    com.wly.rpc.*: debug
+
+rpc:
+  server:
+    enabled: true
+    port: 8091
+
+instance-client:
+  server-address: http://localhost:8080
+  access-token: defaultToken
+  env: dev
+  heartbeatInterval: 30000
+  host: localhost
+  port: ${rpc.server.port}
+  appname: ${spring.application.name}

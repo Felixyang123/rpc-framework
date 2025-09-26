@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: rpc-consumer
+server:
+  port: 8002
+
+logging:
+  level:
+    com.wly.rpc.*: debug
+
+rpc:
+  server:
+    enabled: false
+
+instance-client:
+  server-address: http://localhost:8080
+  access-token: defaultToken
+  env: dev
+  heartbeatInterval: 30000
+  host: localhost
+  port: ${server.port}
+  appname: ${spring.application.name}
