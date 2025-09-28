@@ -2,6 +2,7 @@ package com.wly.rpc.core.client;
 
 import com.wly.rpc.core.exception.RpcException;
 import com.wly.rpc.core.protocol.RpcResponse;
+import io.netty.channel.Channel;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Map;
@@ -179,12 +180,13 @@ public class RpcRequestHandler {
     /**
      * 清理所有未完成的请求（连接断开时调用）
      */
-    public static void cleanupAllRequests(String reason, String channelId) {
+    public static void cleanupAllRequests(Channel channel) {
+        String channelId = channel.id().asLongText();
         CHANNEL_REQ_IDS_MAP.computeIfPresent(channelId, (k, requestIds) -> {
             for (String requestId : requestIds) {
                 RpcFuture<RpcResponse> future = remove(requestId);
                 if (future != null) {
-                    future.completeExceptionally(new RpcException("连接断开: " + reason));
+                    future.completeExceptionally(new RpcException("连接断开"));
                 }
             }
             requestIds.clear();

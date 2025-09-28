@@ -26,9 +26,9 @@ public class RpcClientHandler extends SimpleChannelInboundHandler<RpcResponse> {
 
     @Override
     public void channelInactive(ChannelHandlerContext ctx) throws Exception {
-      log.debug("RPC客户端连接断开");
+        log.debug("RPC客户端连接断开");
         // 连接断开时，将所有未完成的请求标记为失败
-        RpcRequestHandler.cleanupAllRequests("连接断开");
+        RpcRequestHandler.cleanupAllRequests(ctx.channel());
         super.channelInactive(ctx);
     }
 }
