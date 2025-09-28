@@ -5,7 +5,9 @@ import com.wly.rpc.core.protocol.RpcResponse;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -15,6 +17,8 @@ import java.util.concurrent.TimeUnit;
 public class RpcRequestHandler {
 
     private static final Map<String, RpcFuture<RpcResponse>> REQUEST_MAP = new ConcurrentHashMap<>();
+
+    private static final ConcurrentHashMap<String, CopyOnWriteArraySet<String>> CHANNEL_REQ_IDS_MAP = new ConcurrentHashMap<>();
 
     // 超时时间监控映射
     private static final Map<String, Long> TIMEOUT_MAP = new ConcurrentHashMap<>();
@@ -39,9 +43,15 @@ public class RpcRequestHandler {
     public static void put(String requestId, RpcFuture<RpcResponse> future, long timeout) {
         REQUEST_MAP.put(requestId, future);
         TIMEOUT_MAP.put(requestId, System.currentTimeMillis() + timeout);
+        Optional.ofNullable(channelId(future)).ifPresent(channelId ->
+                CHANNEL_REQ_IDS_MAP.computeIfAbsent(channelId, k -> new CopyOnWriteArraySet<>()).add(requestId));
 
         // 启动清理线程（懒加载）
         startCleanupThreadIfNeeded();
+    }
+
+    private static String channelId(RpcFuture<RpcResponse> future) {
+        return Optional.ofNullable(future.getChannel()).map(channel -> channel.id().asLongText()).orElse(null);
     }
 
     /**
@@ -52,14 +62,23 @@ public class RpcRequestHandler {
         TIMEOUT_MAP.remove(requestId);
 
         if (future != null) {
+            removeReqId(requestId, future);
             if (response.isSuccess()) {
                 future.complete(response);
             } else {
                 future.completeExceptionally(new RpcException("RPC调用失败: " + response.getError()));
             }
         } else {
-            System.err.println("未找到对应的请求ID: " + requestId);
+            log.error("无法找到对应的请求Future: {}", requestId);
         }
+    }
+
+    private static void removeReqId(String requestId, RpcFuture<RpcResponse> future) {
+        Optional.ofNullable(channelId(future)).ifPresent(channelId -> CHANNEL_REQ_IDS_MAP.computeIfPresent(channelId,
+                (k, reqIds) -> {
+                    reqIds.remove(requestId);
+                    return reqIds;
+                }));
     }
 
     /**
@@ -142,6 +161,7 @@ public class RpcRequestHandler {
                 if (expireTime != null && currentTime > expireTime) {
                     RpcFuture<RpcResponse> future = remove(requestId);
                     if (future != null) {
+                        removeReqId(requestId, future);
                         future.completeExceptionally(
                                 new RpcException("请求超时, requestId: " + requestId + ", 超时时间: " + (expireTime - currentTime + DEFAULT_TIMEOUT) + "ms")
                         );
@@ -159,15 +179,17 @@ public class RpcRequestHandler {
     /**
      * 清理所有未完成的请求（连接断开时调用）
      */
-    public static void cleanupAllRequests(String reason) {
-        int count = 0;
-        for (String requestId : REQUEST_MAP.keySet()) {
-            RpcFuture<RpcResponse> future = remove(requestId);
-            if (future != null) {
-                future.completeExceptionally(new RpcException("连接断开: " + reason));
-                count++;
+    public static void cleanupAllRequests(String reason, String channelId) {
+        CHANNEL_REQ_IDS_MAP.computeIfPresent(channelId, (k, requestIds) -> {
+            for (String requestId : requestIds) {
+                RpcFuture<RpcResponse> future = remove(requestId);
+                if (future != null) {
+                    future.completeExceptionally(new RpcException("连接断开: " + reason));
+                }
             }
-        }
+            requestIds.clear();
+            return requestIds;
+        });
     }
 
     /**

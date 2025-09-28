@@ -1,6 +1,8 @@
 package com.wly.rpc.core.client;
 
 import com.wly.rpc.core.exception.RpcException;
+import io.netty.channel.Channel;
+import lombok.Getter;
 import lombok.Setter;
 
 import java.util.concurrent.CompletableFuture;
@@ -11,21 +13,26 @@ import java.util.concurrent.TimeoutException;
  * RPC异步结果Future
  */
 public class RpcFuture<T> extends CompletableFuture<T> {
-    
+
     private final long createTime;
     @Setter
     private long timeout;
-    
+
+    @Setter
+    @Getter
+    private Channel channel;
+
     public RpcFuture() {
         this.createTime = System.currentTimeMillis();
-        this.timeout = 5000; // 默认5秒超时
+        this.timeout = 30 * 1000; // 默认30秒超时
     }
-    
-    public RpcFuture(long timeout) {
+
+    public RpcFuture(long timeout, Channel channel) {
         this.createTime = System.currentTimeMillis();
         this.timeout = timeout;
+        this.channel = channel;
     }
-    
+
     /**
      * 获取结果，支持超时
      */
@@ -40,7 +47,7 @@ public class RpcFuture<T> extends CompletableFuture<T> {
             throw new RpcException("RPC调用异常", e);
         }
     }
-    
+
     /**
      * 获取结果，指定超时时间
      */

@@ -40,7 +40,7 @@ public class RpcClient {
             ServiceInfo serviceInfo = loadBalancer.select(serviceDiscovery.discover(serviceName));
             Channel channel = getChannel(serviceInfo);
             
-            RpcFuture<RpcResponse> future = new RpcFuture<>();
+            RpcFuture<RpcResponse> future = new RpcFuture<>(30*1000, channel);
             RpcRequestHandler.put(request.getRequestId(), future);
 
             // 发送请求
