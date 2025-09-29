@@ -1,15 +1,16 @@
 package com.wly.rpc.core.client;
 
+import com.wly.rpc.callable.RpcCallable;
 import com.wly.rpc.core.exception.RpcException;
 import com.wly.rpc.core.protocol.RpcResponse;
 import io.netty.channel.Channel;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 
 /**
  * RPC请求处理器，用于管理请求ID与Future的映射关系
@@ -30,6 +31,9 @@ public class RpcRequestHandler {
     // 清理过期请求的线程
     private static volatile boolean cleanupThreadStarted = false;
     private static final Object LOCK = new Object();
+
+    @Setter
+    private static ExecutorService CALLBACK_EXECUTOR = Executors.newSingleThreadExecutor();
 
     /**
      * 注册请求Future
@@ -66,12 +70,23 @@ public class RpcRequestHandler {
             removeReqId(requestId, future);
             if (response.isSuccess()) {
                 future.complete(response);
+                callbackOnSuccess(future.getCallables(), response);
             } else {
-                future.completeExceptionally(new RpcException("RPC调用失败: " + response.getError()));
+                RpcException rpcException = new RpcException("RPC调用失败: " + response.getError());
+                future.completeExceptionally(rpcException);
+                callbackOnFailure(future.getCallables(), rpcException);
             }
         } else {
             log.error("无法找到对应的请求Future: {}", requestId);
         }
+    }
+
+    private static void callbackOnSuccess(List<RpcCallable> callables, RpcResponse response) {
+        CALLBACK_EXECUTOR.submit(() -> callables.forEach(callable -> callable.onSuccess(response.getResult())));
+    }
+
+    private static void callbackOnFailure(List<RpcCallable> callables, RpcException exception) {
+        CALLBACK_EXECUTOR.submit(() -> callables.forEach(callable -> callable.onFailure(exception)));
     }
 
     private static void removeReqId(String requestId, RpcFuture<RpcResponse> future) {

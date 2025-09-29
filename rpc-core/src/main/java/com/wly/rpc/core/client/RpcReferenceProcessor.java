@@ -37,7 +37,7 @@ public class RpcReferenceProcessor implements BeanPostProcessor {
         return Proxy.newProxyInstance(
                 interfaceClass.getClassLoader(),
                 new Class<?>[]{interfaceClass},
-                new RpcInvocationHandler(interfaceClass, rpcReference.serviceVersion(), rpcReference.timeout(), rpcClient)
+                new RpcInvocationHandler(interfaceClass, rpcReference, rpcClient)
         );
     }
 }
