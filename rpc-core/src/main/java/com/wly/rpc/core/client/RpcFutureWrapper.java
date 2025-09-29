@@ -17,7 +17,9 @@ public record RpcFutureWrapper(RpcFuture<RpcResponse> rpcFuture, Type resultType
     }
 
     public static RpcFutureWrapper getCurrentFuture() {
-        return currentFuture.get();
+        RpcFutureWrapper futureWrapper = currentFuture.get();
+        currentFuture.remove();
+        return futureWrapper;
     }
 
     @Override
